@@ -93,14 +93,13 @@ export const testInSupporters = (message, pageFunc) => {
   });
 };
 
-export const testInWorker = (message, workerFunc) => {
+export const testInWorker = (message, workerFunc, workerArg) => {
   test(message, async ({ page, context, extensionId }) => {
     const [worker] = context.serviceWorkers();
     await waitForWorkerReady(worker);
 
-    const result = await worker.evaluate(workerFunc);
+    const result = await worker.evaluate(workerFunc, workerArg);
 
-    await sleep(400);
     if (result !== undefined) console.log(result);
     //await sleep(1000000);
   });
