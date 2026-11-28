@@ -281,6 +281,7 @@ export async function updateProfilesTableUpdateSyncTest() {
     profilePath: "[COMPLEX];000001",
     name: 'main',
     aws_account_id: '111122223333',
+    role_name: undefined,
   }, {
     profilePath: "main;000002",
     name: 'develop',
