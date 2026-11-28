@@ -11,9 +11,46 @@ export async function clean() {
   await dbManager.close();
 }
 
+async function waitForProfileCount(count) {
+  const deadline = Date.now() + 5000;
+  let items;
+  do {
+    const dbManager = new DBManager('aesr');
+    await dbManager.open();
+    try {
+      await dbManager.transaction('profiles', async dbTable => {
+        items = await dbTable.all();
+      });
+    } finally {
+      await dbManager.close();
+    }
+    if (items.length >= count) return;
+    await new Promise(resolve => setTimeout(resolve, 25));
+  } while (Date.now() < deadline);
+  throw new Error(`Timed out waiting for ${count} profiles; found ${items.length}`);
+}
+
+const preservedProfile = {
+  profilePath: '[SINGLE];000001',
+  name: 'preserved',
+  aws_account_id: '123456789012',
+  role_name: 'existing-role',
+};
+
+async function seedPreservedProfile() {
+  const dbManager = new DBManager('aesr');
+  await dbManager.open();
+  try {
+    await dbManager.transaction('profiles', dbTable => dbTable.insert(preservedProfile));
+  } finally {
+    await dbManager.close();
+  }
+}
+
 export async function updateProfilesTableMigrateSyncTest() {
   await chrome.storage.sync.set({
     configStorageArea: 'sync',
+    unrelatedKey: 'keep-sync',
     lztext: "<dummy>",
     profiles: [
       { aws_account_id: '986450800000', profile: 'MyCompany' },
@@ -131,17 +168,20 @@ export async function updateProfilesTableMigrateSyncTest() {
     ],
   });
 
+  const keys = ['profiles', 'profiles_1', 'profiles_2', 'profiles_3', 'profiles_4'];
+  const beforeStorage = await chrome.storage.sync.get([...keys, 'unrelatedKey']);
+  for (const key of keys) assertTrue(Array.isArray(beforeStorage[key]));
+  assert(beforeStorage.unrelatedKey, 'keep-sync');
+
   await updateProfilesTable();
+  await waitForProfileCount(18);
 
   // lztext in stroage should be kept and profiles in storage should be deleted.
-  const postStorage = await chrome.storage.sync.get(['lztext', 'lztext_1', "profile", 'profile_1', 'profile_2', 'profile_3', 'profile_4', 'profilesLastUpdated']);
+  const postStorage = await chrome.storage.sync.get(['lztext', 'lztext_1', ...keys, 'unrelatedKey', 'profilesLastUpdated']);
   assertTrue(postStorage.lztext);
   assertUndefined(postStorage.lztext_1);
-  assertUndefined(postStorage.profile);
-  assertUndefined(postStorage.profile_1);
-  assertUndefined(postStorage.profile_2);
-  assertUndefined(postStorage.profile_3);
-  assertUndefined(postStorage.profile_4);
+  for (const key of keys) assertUndefined(postStorage[key]);
+  assert(postStorage.unrelatedKey, 'keep-sync');
   assertTrue(postStorage.profilesLastUpdated > 1693526400);
 
   // lztext in local stroage should be saved.
@@ -174,6 +214,7 @@ export async function updateProfilesTableMigrateSyncTest() {
     const childACompany = await dbTable.query('a-company;');
     assert(childACompany.length, 1);
   });
+  await dbManager.close();
 }
 
 export async function updateProfilesTableMigrateLocalTest() {
@@ -181,6 +222,7 @@ export async function updateProfilesTableMigrateLocalTest() {
 
   await chrome.storage.local.set({
     lztext: "<dummy>",
+    unrelatedKey: 'keep-local',
     profiles: [
       { aws_account_id: '222250800000', profile: 'HisCompany' },
       {
@@ -215,7 +257,13 @@ export async function updateProfilesTableMigrateLocalTest() {
     ],
   });
 
+  const keys = ['profiles', 'profiles_1'];
+  const beforeStorage = await chrome.storage.local.get([...keys, 'unrelatedKey']);
+  for (const key of keys) assertTrue(Array.isArray(beforeStorage[key]));
+  assert(beforeStorage.unrelatedKey, 'keep-local');
+
   await updateProfilesTable();
+  await waitForProfileCount(6);
 
   // the only configStorageArea in sync storage should be kept.
   const postSyncStorage = await chrome.storage.sync.get(['configStorageArea', 'profilesLastUpdated']);
@@ -223,11 +271,11 @@ export async function updateProfilesTableMigrateLocalTest() {
   assertUndefined(postSyncStorage.profilesLastUpdated);
 
   // lztext in stroage should be kept and profiles in storage should be deleted.
-  const postStorage = await chrome.storage.local.get(['lztext', 'lztext_1', "profile", 'profile_1', 'profilesTableUpdated']);
+  const postStorage = await chrome.storage.local.get(['lztext', 'lztext_1', ...keys, 'unrelatedKey', 'profilesTableUpdated']);
   assertTrue(postStorage.lztext);
   assertUndefined(postStorage.lztext_1);
-  assertUndefined(postStorage.profile);
-  assertUndefined(postStorage.profile_1);
+  for (const key of keys) assertUndefined(postStorage[key]);
+  assert(postStorage.unrelatedKey, 'keep-local');
   assertTrue(postStorage.profilesTableUpdated > 1693526400);
 
   // Indexed DB profiles should be registered.
@@ -292,6 +340,7 @@ export async function updateProfilesTableUpdateSyncTest() {
 }
 
 export async function updateProfilesTableUpdateLocalTest() {
+  await seedPreservedProfile();
   await chrome.storage.sync.set({ configStorageArea: 'local' });
   await chrome.storage.local.set({
     lztext: "<dummy>",
@@ -312,10 +361,11 @@ export async function updateProfilesTableUpdateLocalTest() {
     items = await dbTable.all();
   });
   await dbManager.close();
-  assert(items.length, 0); // not registered
+  assert(items, [preservedProfile]);
 }
 
 export async function updateProfilesTableNoUpdateTest() {
+  await seedPreservedProfile();
   // Sync storage update datetime and local DB update datetime match.
   await chrome.storage.sync.set({
     configStorageArea: 'sync',
@@ -338,5 +388,5 @@ export async function updateProfilesTableNoUpdateTest() {
     items = await dbTable.all();
   });
   await dbManager.close();
-  assert(items.length, 0); // not registered
+  assert(items, [preservedProfile]);
 }

@@ -14,14 +14,19 @@ testInWorker('findProfilesTable tests', async () => {
   await self.__tests__.findTargetProfilesTest();
 })
 
-testInWorker('updateProfilesTable tests', async () => {
-  for (const test of [
-    self.__tests__.updateProfilesTableMigrateSyncTest,
-    self.__tests__.updateProfilesTableMigrateLocalTest,
-    self.__tests__.updateProfilesTableUpdateSyncTest,
-    self.__tests__.updateProfilesTableNoUpdateTest,
-  ]) {
-    await test();
+for (const name of [
+  'updateProfilesTableMigrateSyncTest',
+  'updateProfilesTableMigrateLocalTest',
+  'updateProfilesTableUpdateSyncTest',
+  'updateProfilesTableUpdateLocalTest',
+  'updateProfilesTableNoUpdateTest',
+]) {
+  testInWorker(name, async testName => {
     await self.__tests__.clean();
-  }
-})
+    try {
+      await self.__tests__[testName]();
+    } finally {
+      await self.__tests__.clean();
+    }
+  }, name);
+}
