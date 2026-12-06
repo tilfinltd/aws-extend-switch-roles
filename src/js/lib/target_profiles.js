@@ -2,6 +2,8 @@ import { ConfigParser } from "aesr-config";
 import { DBManager } from "./db.js";
 import { loadConfigIni } from "./config_ini";
 import { StorageProvider } from "./storage_repository.js";
+import { mergeProfileSets } from "./profile_set_merger.js";
+import { loadRemoteProfileSet } from "./remote_profile_set.js";
 
 export async function findTargetProfiles(ctx) {
   try {
@@ -22,9 +24,11 @@ async function retrieveTargetProfilesFromDB(ctx) {
     const singles = await dbTable.query(`[SINGLE];`);
     results.push(...singles)
 
+    // Local and remote base profiles can both match the current account,
+    // so collect the targets of every matched base profile.
     const complexSrcItems = await dbTable.query('[COMPLEX];');
-    const matchedComplexSrc = complexSrcItems.find(it => matchSourceProfile(it, baseAccount, loginRole));
-    if (matchedComplexSrc) {
+    const matchedComplexSrcs = complexSrcItems.filter(it => matchSourceProfile(it, baseAccount, loginRole));
+    for (const matchedComplexSrc of matchedComplexSrcs) {
       const complexTargetItems = await dbTable.query(`${matchedComplexSrc.name};`);
       let targets = complexTargetItems.map(it => convertComplexTarget(it, matchedComplexSrc));
       if (filterByTargetRole) {
@@ -62,15 +66,17 @@ async function retrieveTargetProfilesFromLztext(ctx) {
   
   const localRepo = StorageProvider.getLocalRepository();
   const cfgText = await loadConfigIni(localRepo);
-  if (!cfgText) return [];
+  const localProfileSet = cfgText ? ConfigParser.parseIni(cfgText) : null;
+  const remoteProfileSet = await loadRemoteProfileSet();
+  if (!localProfileSet && !remoteProfileSet) return [];
 
-  const profileSet = ConfigParser.parseIni(cfgText);
+  const profileSet = mergeProfileSets(localProfileSet, remoteProfileSet);
 
   const results = [...profileSet.singles];
 
-  const matchedComplexSrc = profileSet.complexes.find(it => matchSourceProfile(it, baseAccount, loginRole));
-  if (matchedComplexSrc) {
-    let targets = matchedComplexSrc.targets;
+  const matchedComplexSrcs = profileSet.complexes.filter(it => matchSourceProfile(it, baseAccount, loginRole));
+  for (const matchedComplexSrc of matchedComplexSrcs) {
+    let targets = matchedComplexSrc.targets.map(it => convertComplexTarget({ ...it }, matchedComplexSrc));
     if (filterByTargetRole) {
       targets = targets.filter(it => matchRoleNameLeaf(it, filterByTargetRole));
     }

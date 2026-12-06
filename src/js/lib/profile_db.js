@@ -1,6 +1,9 @@
 import { ConfigParser } from 'aesr-config';
 import { DBManager } from './db.js';
 import { loadConfigIni } from './config_ini.js';
+import { StorageProvider } from './storage_repository.js';
+import { mergeProfileSets } from './profile_set_merger.js';
+import { loadRemoteProfileSet } from './remote_profile_set.js';
 
 export async function writeProfileSetToTable(profileSet) {
   const dbManager = new DBManager('aesr');
@@ -76,11 +79,27 @@ export async function writeProfileItemsToTable(items, replace = false) {
   await dbManager.close();
 }
 
+/**
+ * Rebuild the profiles table from the merged local and remote (Config Hub) profile sets.
+ * A profile set that is not given is loaded from local storage
+ * (local: the configuration text, remote: the cached profile set).
+ */
+export async function rebuildProfilesTable({ localProfileSet, remoteProfileSet } = {}) {
+  const local = localProfileSet !== undefined ? localProfileSet : await loadLocalProfileSet();
+  const remote = remoteProfileSet !== undefined ? remoteProfileSet : await loadRemoteProfileSet();
+  await writeProfileSetToTable(mergeProfileSets(local, remote));
+}
+
+async function loadLocalProfileSet() {
+  const cfgText = await loadConfigIni(StorageProvider.getLocalRepository());
+  return cfgText ? ConfigParser.parseIni(cfgText) : null;
+}
+
 export async function refreshDB(storageRepo) {
   const cfgText = await loadConfigIni(storageRepo);
   if (cfgText) {
     const profileSet = ConfigParser.parseIni(cfgText);
-    await writeProfileSetToTable(profileSet);
+    await rebuildProfilesTable({ localProfileSet: profileSet });
   }
   return cfgText;
 }

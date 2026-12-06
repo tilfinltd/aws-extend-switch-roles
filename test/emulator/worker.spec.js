@@ -20,6 +20,9 @@ for (const name of [
   'updateProfilesTableUpdateSyncTest',
   'updateProfilesTableUpdateLocalTest',
   'updateProfilesTableNoUpdateTest',
+  'updateProfilesTableUpdateSyncMergeRemoteTest',
+  'rebuildProfilesTableMergeTest',
+  'rebuildProfilesTableRemoteOnlyTest',
 ]) {
   testInWorker(name, async testName => {
     await self.__tests__.clean();

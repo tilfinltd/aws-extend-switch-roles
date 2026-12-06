@@ -1,6 +1,8 @@
 import { SessionMemory, StorageProvider } from '../lib/storage_repository.js';
 import { nowEpochSeconds } from '../lib/util.js';
 import { OAuthClient } from '../remote/oauth-client.js';
+import { rebuildProfilesTable } from '../lib/profile_db.js';
+import { deleteRemoteProfileSet } from '../lib/remote_profile_set.js';
 
 const sessionMemory = new SessionMemory(chrome || browser);
 
@@ -50,9 +52,12 @@ export async function getRemoteConnectInfo() {
   return remoteConnectInfo;
 }
 
-export function deleteRemoteConnectInfo() {
+export async function deleteRemoteConnectInfo() {
   const localRepo = StorageProvider.getLocalRepository();
   localRepo.delete(['remoteConnectInfo']);
+  deleteRemoteProfileSet();
+  // Remove the remote profiles from the table and keep only the local ones
+  await rebuildProfilesTable({ remoteProfileSet: null });
 }
 
 export async function deleteRefreshTokenFromRemoteConnectInfo() {
