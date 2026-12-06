@@ -12,15 +12,20 @@ export async function updateProfilesTable() {
   const { configStorageArea = 'sync', profilesLastUpdated = 0 } = await syncRepo.get(['configStorageArea', 'profilesLastUpdated']);
   const { profilesTableUpdated = 0, remoteConnectInfo = null } = await localRepo.get(['profilesTableUpdated', 'remoteConnectInfo']);
 
+  // Local and remote (Config Hub) profiles are merged into the table,
+  // so synchronize the local configuration first and then fetch the remote one.
+  await updateLocalProfiles({ syncRepo, localRepo, configStorageArea, profilesLastUpdated, profilesTableUpdated });
+
   if (remoteConnectInfo) {
     try {
       await reloadConfig(remoteConnectInfo);
     } catch (err) {
       console.warn('Failed to get profile from Config Hub');
     }
-    return;
   }
+}
 
+async function updateLocalProfiles({ syncRepo, localRepo, configStorageArea, profilesLastUpdated, profilesTableUpdated }) {
   const now = nowEpochSeconds();
   if (profilesTableUpdated === 0) {
     if (configStorageArea === 'sync' && profilesLastUpdated === 0) {

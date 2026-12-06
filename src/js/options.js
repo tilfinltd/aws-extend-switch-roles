@@ -3,7 +3,7 @@ import { nowEpochSeconds } from './lib/util.js';
 import { loadConfigIni, saveConfigIni } from './lib/config_ini.js';
 import { ColorPicker } from './lib/color_picker.js';
 import { SessionMemory, StorageProvider } from './lib/storage_repository.js';
-import { writeProfileSetToTable } from "./lib/profile_db.js";
+import { rebuildProfilesTable } from "./lib/profile_db.js";
 import { remoteConnect, getRemoteConnectInfo, deleteRemoteConnectInfo } from './handlers/remote_connect.js';
 import { reloadConfig } from './lib/reload-config.js';
 
@@ -34,7 +34,9 @@ window.onload = function() {
   }
   elById('disconnectConfigHubButton').onclick = function() {
     updateRemoteFieldsState('disconnected');
-    deleteRemoteConnectInfo();
+    deleteRemoteConnectInfo().catch(err => {
+      updateMessage('remoteMsgSpan', `Failed to remove the profiles from Config Hub because ${err.message}`, 'warn');
+    });
   }
   elById('reloadConfigHubButton').onclick = function() {
     getRemoteConnectInfo().then(rci => {
@@ -240,7 +242,7 @@ async function saveConfiguration(text, storageArea) {
     await syncRepo.set({ profilesLastUpdated: now });
   }
 
-  await writeProfileSetToTable(profileSet);
+  await rebuildProfilesTable({ localProfileSet: profileSet });
   await localRepo.set({ profilesTableUpdated: now });
 }
 
@@ -264,9 +266,10 @@ function updateMessage(elId, msg, cls = 'success') {
 }
 
 function updateRemoteFieldsState(state) {
+  // The local configuration stays editable because its profiles are merged with those from Config Hub.
   if (state === 'connected') {
     elById('configHubPanel').style.display = 'block';
-    elById('standalonePanel').style.display = 'none';
+    elById('switchConfigHubButton').style.display = 'none';
     elById('configHubDomain').disabled = true;
     elById('configHubClientId').disabled = true;
     elById('cancelConfigHubButton').style.display = 'none';
@@ -275,7 +278,7 @@ function updateRemoteFieldsState(state) {
     elById('reloadConfigHubButton').style.display = 'inline-block';
   } else if (state === 'disconnected') {
     elById('configHubPanel').style.display = 'block';
-    elById('standalonePanel').style.display = 'none';
+    elById('switchConfigHubButton').style.display = 'none';
     elById('configHubDomain').disabled = false;
     elById('configHubClientId').disabled = false;
     elById('cancelConfigHubButton').style.display = 'inline-block';
@@ -283,7 +286,7 @@ function updateRemoteFieldsState(state) {
     elById('disconnectConfigHubButton').style.display = 'none';
     elById('reloadConfigHubButton').style.display = 'none';
   } else { // not shown
-    elById('standalonePanel').style.display = 'block';
+    elById('switchConfigHubButton').style.display = '';
     elById('configHubPanel').style.display = 'none';
   }
 }

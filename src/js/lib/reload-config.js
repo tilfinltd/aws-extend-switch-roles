@@ -1,5 +1,6 @@
 import { OAuthClient, RefreshTokenError } from "../remote/oauth-client.js";
-import { writeProfileSetToTable } from "./profile_db.js";
+import { rebuildProfilesTable } from "./profile_db.js";
+import { saveRemoteProfileSet } from "./remote_profile_set.js";
 import { deleteRefreshTokenFromRemoteConnectInfo } from "../handlers/remote_connect.js";
 
 export async function reloadConfig(remoteConnectInfo) {
@@ -7,7 +8,8 @@ export async function reloadConfig(remoteConnectInfo) {
   try {
     const idToken = await oaClient.getIdTokenByRefresh(remoteConnectInfo.refreshToken);
     const { profile } = await oaClient.getUserConfig(idToken);
-    await writeProfileSetToTable(profile);
+    await saveRemoteProfileSet(profile);
+    await rebuildProfilesTable({ remoteProfileSet: profile });
     console.log('Updated profile from Config Hub');
     return true;
   } catch (err) {

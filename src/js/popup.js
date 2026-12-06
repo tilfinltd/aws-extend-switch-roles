@@ -3,7 +3,8 @@ import { CurrentContext } from './lib/current_context.js';
 import { findTargetProfiles } from './lib/target_profiles.js';
 import { SessionMemory, SyncStorageRepository } from './lib/storage_repository.js';
 import { remoteCallback } from './handlers/remote_connect.js';
-import { writeProfileSetToTable } from './lib/profile_db.js';
+import { rebuildProfilesTable } from './lib/profile_db.js';
+import { saveRemoteProfileSet } from './lib/remote_profile_set.js';
 
 const brw = chrome || browser;
 
@@ -117,7 +118,8 @@ function main() {
         remoteCallback(url)
         .then(userCfg => {
           showMessage("Successfully connected to AESR Config Hub!");
-          return writeProfileSetToTable(userCfg.profile);
+          return saveRemoteProfileSet(userCfg.profile)
+            .then(() => rebuildProfilesTable({ remoteProfileSet: userCfg.profile }));
         })
         .then(() => moveTabToOption(tab.id))
         .catch(err => {

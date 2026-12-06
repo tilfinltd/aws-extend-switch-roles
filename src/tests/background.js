@@ -3,6 +3,7 @@ import { writeProfileSetToTable } from '../js/lib/profile_db.js';
 import * as externalTest from './external.test.js';
 import * as findTargetProfilesTest from './find_target_profiles.test.js';
 import * as updateProfileTableTest from './update_profiles.test.js';
+import * as mergeProfilesTest from './merge_profiles.test.js';
 
 self.loadProfileSet = writeProfileSetToTable
 
@@ -24,4 +25,5 @@ self.__tests__ = {
   ...externalTest,
   ...findTargetProfilesTest,
   ...updateProfileTableTest,
+  ...mergeProfilesTest,
 };
